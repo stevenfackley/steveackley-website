@@ -1,5 +1,7 @@
 # 🔄 Automated Cloudflare Cache Clearing
 
+> **Not wired in.** `.github/workflows/deploy.yml` does not purge the Cloudflare cache. Purge by hand after a deploy that changes hashed assets (dashboard, Caching, Purge Everything). The deploy now runs over SSM to the shared hub, not to EC2 over SSH; see [`infra/README.md`](../../infra/README.md).
+
 ## Overview
 
 Your GitHub Actions workflow now automatically purges the Cloudflare cache after each deployment. This ensures users always see the latest version of your site with the correct static assets and styles.

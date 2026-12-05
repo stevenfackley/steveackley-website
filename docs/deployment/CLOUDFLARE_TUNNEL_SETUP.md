@@ -1,6 +1,8 @@
 # 🚇 Cloudflare Tunnel Setup Summary
 
-> **ARCHIVED — describes a superseded setup.** This document was written when `cloudflared` ran as a **systemd service** in front of a **Next.js** container. The real, current setup runs `cloudflared` as a **Docker sidecar** (the `tunnel` service in `docker-compose.yml`) in front of an **Astro** app, with no systemd unit involved. Details below (systemd commands, `web.env`, bcrypt escaping, `CLOUDFLARE_ZONE_ID`/`CLOUDFLARE_API_TOKEN` cache-purge secrets, `aws.steveackley.org` domain) do not reflect production. See [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md) for the current architecture and [SERVER_CONFIG.md](./SERVER_CONFIG.md#cloudflare-tunnel-docker-sidecar) for the current sidecar operational runbook. Kept for historical reference only.
+> **Superseded again (2026-12):** production now runs on the shared hub Qavren-Web-Server, deployed over SSM, with its own tunnel `steveackleyorg-web` managed by Terraform. Current docs: [`infra/README.md`](../../infra/README.md), [SERVER_CONFIG.md](./SERVER_CONFIG.md), [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md).
+
+> **ARCHIVED — describes a superseded setup.** This document was written when `cloudflared` ran as a **systemd service** in front of a **Next.js** container. The real, current setup runs `cloudflared` as a **Docker sidecar** (the `tunnel` service in `docker-compose.yml`) in front of an **Astro** app, with no systemd unit involved. Details below (systemd commands, `web.env`, bcrypt escaping, `CLOUDFLARE_ZONE_ID`/`CLOUDFLARE_API_TOKEN` cache-purge secrets, `aws.steveackley.org` domain) do not reflect production. See [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md) for the current architecture and [SERVER_CONFIG.md](./SERVER_CONFIG.md) for the current sidecar operational runbook. Kept for historical reference only.
 
 ## ✅ Current Setup (Working)
 

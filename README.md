@@ -136,4 +136,4 @@ The Astro site handles all routes, including authenticated admin/client portal s
 - public resume and homepage copy live in Astro collections
 - the separate Next.js portal (`apps/portal`) was never built; the split is frozen per [ADR-001](./docs/ADR-001-astro-site-next-portal.md)
 
-Production is the single-container Astro deployment on EC2 (see [docs/DEPLOYMENT_ARCHITECTURE.md](./docs/DEPLOYMENT_ARCHITECTURE.md)).
+Production is the single-container Astro deployment on the shared hub Qavren-Web-Server, deployed over SSM on every merge to `main` (see [docs/DEPLOYMENT_ARCHITECTURE.md](./docs/DEPLOYMENT_ARCHITECTURE.md) and [infra/README.md](./infra/README.md)).

@@ -19,8 +19,9 @@ Single deployable. Authentication is enforced at the route level inside `apps/si
 
 - Public pages are read-oriented; SSR queries against the DB are filtered to public/published rows only.
 - `/admin/*` requires `role = 'admin'`; `/client/*` requires `role = 'client'`. Enforcement lives in page-level checks and Astro server actions (Zod-validated).
-- Auth secrets, GH API token, and R2 credentials are written from GitHub Actions secrets into the EC2 `.env` file (chmod 600) at deploy time. Never committed.
-- Cloudflare Tunnel is the only ingress path — port 22 is the only inbound port on the EC2 security group.
+- Auth secrets, GH API token, and R2 credentials live in the SSM Parameter Store SecureString `/steveackleyorg/prod/dotenv`. The hub's instance role reads it at deploy time and writes `/opt/steveackleyorg/app.env` (root only, mode 600). They never pass through GitHub Actions or the SSM command. Never committed.
+- The deploy role (`steveackleyorg-github-actions`) can be assumed by any job of this repository that runs in the `production` environment, and may send commands only to the instance tagged `app-steveackleyorg=true`. Because that is a root shell on the shared hub, the `production` environment must allow deployments from `main` only (a custom deployment branch policy, set by hand: `infra/README.md`, "One-time setup"). Without that policy a job on any branch that declares `environment: production` gets a matching token.
+- Cloudflare Tunnel is the only ingress path; the stack publishes no host port.
 
 ## Controls
 
