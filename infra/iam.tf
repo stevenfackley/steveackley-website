@@ -26,9 +26,11 @@ resource "aws_iam_role" "github_actions" {
       Principal = { Federated = local.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
-        # Only a job running in the repository's `production` environment (the deploy job).
-        # A pull request, a branch push or any other job cannot assume this role, because
-        # this role can run a shell as root on the shared hub. GitHub issues two subject
+        # Only a job running in the repository's `production` environment (today, the deploy
+        # job). A job without that environment cannot assume this role, which can run a shell as
+        # root on the shared hub. The subject carries no branch:
+        # what keeps other branches out is the environment's deployment branch policy (main
+        # only), which is set by hand (README.md, "One-time setup"). GitHub issues two subject
         # formats: the classic "repo:owner/name:..." and, for newer repositories,
         # "repo:owner@OWNER_ID/name@REPO_ID:...".
         StringLike = {

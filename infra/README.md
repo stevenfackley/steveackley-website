@@ -3,9 +3,11 @@
 Terraform for steveackley.org on the shared hub (Qavren-Web-Server, `i-03ba0ecb6f5697d64`). It
 creates no server. It adds:
 
-- a GitHub OIDC role, `steveackleyorg-github-actions`, that only the deploy job (environment
-  `production` of `stevenfackley/steveackley-website`) can assume. It may send `AWS-RunShellScript`
-  only to instances tagged `app-steveackleyorg=true`.
+- a GitHub OIDC role, `steveackleyorg-github-actions`, that any job in the `production` environment
+  of `stevenfackley/steveackley-website` can assume (the deploy job is the only one today). It may
+  send `AWS-RunShellScript` only to instances tagged `app-steveackleyorg=true`. The trust cannot
+  see the branch, so the environment's deployment branch policy (main only) is what keeps other
+  branches out; see "One-time setup".
 - the tag `app-steveackleyorg=true` on the hub, which is how the deploy finds it
 - an inline policy `steveackleyorg-hub-read` on the hub's existing `QavrenRole`: `ssm:GetParameter`
   on `/steveackleyorg/prod/*` and nothing else
@@ -20,7 +22,9 @@ repository and the hub pulls without credentials. There is no database here: the
 qavren-db (schema `steveackleyorg`) and its media in Cloudflare R2.
 
 State is local and gitignored, like the rest of the fleet. Keep `terraform.tfstate` and
-`terraform.tfvars` in `C:\Users\steve\projects\steveackleyorg\infra`.
+`terraform.tfvars` in `C:\Users\steve\projects\steveackleyorg\infra`, the main checkout. Never
+apply from a pull request's worktree: the state would sit untracked in a folder that is deleted
+with the branch, and Terraform would lose track of the role, policy and tunnel it created.
 
 ## The site's settings
 
@@ -64,7 +68,8 @@ the image digest. On the hub, as root, under `/opt/steveackleyorg`, the script:
    `TUNNEL_TOKEN`, for compose interpolation), validates them and pulls. A failure here puts the
    previous files back without restarting anything.
 4. starts the stack and waits for `steveackley-web` to be healthy and `steveackley-tunnel` to stay
-   up. Green: it saves the files as the last good set, removes this app's unused images, and runs
+   up, then fetches `/blog` inside `steveackley-web`. `/api/health` does not touch the database;
+   `/blog` does, so a wrong `DATABASE_URL` or a broken query fails the deploy here. Green: it saves the files as the last good set, removes this app's unused images, and runs
    `docker image prune -f` (dangling images only). Red: it restores the last good set, starts it
    again and fails the job.
 
@@ -79,18 +84,38 @@ Order matters. Each step is safe to stop after.
 
 1. Seed `/steveackleyorg/prod/dotenv` from the old box's `.env` (the pull request that added this
    folder lists the exact commands).
-2. Phase 1: `terraform init`, `terraform plan -out tfplan`, `terraform apply tfplan`. It creates the
-   role, the tag, the policy, the tunnel, its token parameter and `next.steveackley.org`. The apex
-   and `www` are untouched and keep reaching the old box.
-3. Set the production-environment secret `AWS_OIDC_ROLE_ARN` from `terraform output -raw github_actions_role_arn`
-   and the repository variable `AWS_REGION=us-east-1`. Until both exist, the deploy job stops at its
-   preflight step and sends nothing.
-4. Merge. The site comes up on the hub at `next.steveackley.org`. Signing in there does not work
-   (`BETTER_AUTH_URL` is the apex); everything else should.
-5. Phase 2: import the existing apex and `www` records, set `manage_site_dns = true`, plan (expect
+2. Merge, then `git pull` the main checkout. The merge's deploy stops at its preflight step (no
+   `AWS_OIDC_ROLE_ARN` yet) and sends nothing; the old box keeps serving.
+3. Phase 1, from the main checkout's `infra/`: `terraform init`, `terraform plan -out tfplan`,
+   `terraform apply tfplan`. It creates the role, the tag, the policy, the tunnel, its token
+   parameter and `next.steveackley.org`. The apex and `www` are untouched and keep reaching the old
+   box.
+4. One-time setup: limit the `production` environment to `main`, then set its secret
+   `AWS_OIDC_ROLE_ARN` from `terraform output -raw github_actions_role_arn` and the repository
+   variable `AWS_REGION=us-east-1` (commands below).
+5. Run the deploy by hand on `main`. The site comes up on the hub at `next.steveackley.org`.
+   Signing in there does not work (`BETTER_AUTH_URL` is the apex); everything else should.
+6. Phase 2: import the existing apex and `www` records, set `manage_site_dns = true`, plan (expect
    two in-place updates of `content`, nothing created or destroyed), apply, purge the Cloudflare
    cache.
-6. After seven clean days, retire the old box.
+7. After seven clean days, retire the old box.
+
+### One-time setup
+
+The role's trust matches `repo:stevenfackley/steveackley-website:environment:production`, and that
+subject carries no branch. GitHub keeps other branches out of the environment only if the
+environment says so, so set its deployment branch policy to `main` before the role ARN goes in
+(PowerShell):
+
+    gh api -X PUT repos/stevenfackley/steveackley-website/environments/production `
+      -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+    gh api -X POST repos/stevenfackley/steveackley-website/environments/production/deployment-branch-policies `
+      -f name=main -f type=branch
+    gh api repos/stevenfackley/steveackley-website/environments/production/deployment-branch-policies --jq '.branch_policies[].name'   # main
+
+    $arn = terraform -chdir=C:\Users\steve\projects\steveackleyorg\infra output -raw github_actions_role_arn
+    gh secret set AWS_OIDC_ROLE_ARN --repo stevenfackley/steveackley-website --env production --body $arn
+    gh variable set AWS_REGION --repo stevenfackley/steveackley-website --body us-east-1
 
 ## Rollback
 
