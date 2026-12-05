@@ -63,7 +63,10 @@ shows the key names.
 - **Container:** compose polls `http://127.0.0.1:3000/api/health` inside `steveackley-web` every 10 s
   (start period 40 s, which covers the entrypoint's 30-second admin seed cap).
 - **Deploy:** `deploy/host-deploy.sh` waits for `steveackley-web` to be healthy and
-  `steveackley-tunnel` to stay running; the workflow then checks `/api/health` and `/blog` on
+  `steveackley-tunnel` to stay running, then fetches `/blog` from inside `steveackley-web`.
+  `/api/health` never touches the database, so only that second check catches a wrong
+  `DATABASE_URL` or a query regression; a deploy is saved as the last good one only when both
+  pass. The workflow then checks `/api/health` and `/blog` on
   `https://next.steveackley.org`.
 
 ---
@@ -112,5 +115,5 @@ sudo docker logs steveackley-web 2>&1 | grep -i admin    # which admin vars are 
 
 The job log carries the host script's output. "Nothing was changed" means it stopped before
 touching the stack (missing parameter, missing key, name clash). "rolled back" means the new image
-never turned healthy and the last good one is serving again; the container logs printed above that
+never turned healthy or its `/blog` never answered ("cannot read its database"), and the last good one is serving again; the container logs printed above that
 line say why.

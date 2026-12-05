@@ -33,7 +33,7 @@ git push main ──▶ CI (gh-actions ci-astro@v1) ──▶ build & push GHCR 
 
 - CI lives at `.github/workflows/deploy.yml`. Unit/integration/E2E delegated to the reusable `stevenfackley/gh-actions/.github/workflows/ci-astro.yml@v1`.
 - Build job pushes `ghcr.io/stevenfackley/steveackley-web:latest` plus an immutable `sha-<SHA>` tag.
-- Deploy job assumes the OIDC role `steveackleyorg-github-actions` and sends one SSM command to the instance tagged `app-steveackleyorg=true`. The command carries `compose.prod.yaml`, `deploy/host-deploy.sh` and the image digest, never a secret. The host reads the site's settings and the tunnel token from SSM Parameter Store, starts the stack, waits for health and rolls back to the last good image if the new one does not turn healthy. The job then checks `/api/health` and `/blog` on `https://next.steveackley.org`.
+- Deploy job assumes the OIDC role `steveackleyorg-github-actions` and sends one SSM command to the instance tagged `app-steveackleyorg=true`. The command carries `compose.prod.yaml`, `deploy/host-deploy.sh` and the image digest, never a secret. The host reads the site's settings and the tunnel token from SSM Parameter Store, starts the stack, waits for health and for `/blog` (which reads the database) to answer from inside the container, and rolls back to the last good image if either fails. The job then checks `/api/health` and `/blog` on `https://next.steveackley.org`.
 
 ## Dockerfile
 

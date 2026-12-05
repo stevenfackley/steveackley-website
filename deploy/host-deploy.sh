@@ -7,7 +7,7 @@
 #   host-deploy.sh <aws-region> <image-ref>
 #
 # Order: read settings (any failure exits before the running stack is touched), stage the new
-# files, pull, start, wait for health. Green: drop this app's unused images and dangling images.
+# files, pull, start, wait for health, then for a page that reads the database. Green: drop this app's unused images and dangling images.
 # Red: put the previous files back and start the previous image again, then fail.
 #
 # No secret is passed in on the command line or printed. The host's instance role reads them
@@ -163,10 +163,26 @@ wait_healthy() {
   return 1
 }
 
+# The healthcheck (/api/health) is liveness only: it answers 200 without touching the database,
+# so a wrong DATABASE_URL or a query regression still reads "healthy". Before a set is saved as
+# the last good one, fetch /blog from inside the container: it reads qavren-db, and an error
+# there is a 500. postgres-js retries an unreachable host forever, so each try is capped.
+wait_ready() {
+  for _ in $(seq 1 6); do
+    if docker exec "$WEB" wget -q -T 10 -O /dev/null http://127.0.0.1:3000/blog; then
+      echo "  /blog answers: the database is reachable"
+      return 0
+    fi
+    sleep 5
+  done
+  echo "  /blog never answered 200: the app cannot read its database"
+  return 1
+}
+
 UP_OK=0
 if "${COMPOSE[@]}" up -d --remove-orphans; then UP_OK=1; fi
 
-if [ "$UP_OK" = 1 ] && wait_healthy; then
+if [ "$UP_OK" = 1 ] && wait_healthy && wait_ready; then
   echo "deployed $IMAGE_REF"
   save_set good
   # Green. Remove this app's images that no container uses (pulled by digest, so they are
@@ -180,16 +196,18 @@ if [ "$UP_OK" = 1 ] && wait_healthy; then
   exit 0
 fi
 
-echo "ERROR: the new image did not become healthy"
+echo "ERROR: the new deploy did not become healthy and ready"
 "${COMPOSE[@]}" logs --no-color --tail 80 web cloudflared || true
 
 if [ "$HAVE_GOOD" = 1 ]; then
   echo "rolling back to the last good files and image"
   load_set good
-  if "${COMPOSE[@]}" up -d --remove-orphans && wait_healthy; then
+  if "${COMPOSE[@]}" up -d --remove-orphans && wait_healthy && wait_ready; then
     echo "rolled back: $(docker inspect --format '{{.Config.Image}}' "$WEB") is serving again"
   else
-    echo "ERROR: the rollback did not become healthy either"
+    # Often a database outage, which no image can fix: the containers stay up and recover
+    # with the database.
+    echo "ERROR: the rollback did not become healthy and ready either"
     "${COMPOSE[@]}" logs --no-color --tail 80 web cloudflared || true
   fi
 else
