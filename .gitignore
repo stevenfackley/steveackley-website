@@ -40,7 +40,6 @@ web.env
 
 # env.example files are safe to commit (no real values)
 !.env.example
-!.env.tunnel.example
 
 # vercel
 .vercel

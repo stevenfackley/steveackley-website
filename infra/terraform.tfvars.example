@@ -1,0 +1,9 @@
+aws_region                  = "us-east-1"
+cloudflare_api_token        = "REPLACE" # Zone:DNS:Edit + Zone:Zone:Read on steveackley.org, Account:Cloudflare Tunnel:Edit
+cloudflare_account_id       = "REPLACE"
+cloudflare_zone_id          = "REPLACE" # steveackley.org zone (Cloudflare dashboard, zone Overview, API section)
+cloudflare_zone_name        = "steveackley.org"
+github_repo                 = "stevenfackley/steveackley-website"
+create_github_oidc_provider = false
+# Phase 2 only, after both records are imported (README.md, "Phase 2").
+manage_site_dns = false

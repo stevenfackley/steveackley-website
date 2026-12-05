@@ -1,5 +1,7 @@
 # Cloudflare Origin Certificate - Detailed Instructions
 
+> **Superseded again (2026-12):** production now runs on the shared hub Qavren-Web-Server, deployed over SSM, with its own tunnel `steveackleyorg-web` managed by Terraform. Current docs: [`infra/README.md`](../../infra/README.md), [SERVER_CONFIG.md](./SERVER_CONFIG.md), [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md).
+
 > **ARCHIVED — no longer applicable to the current setup.**
 > The production deployment now uses a Cloudflare Tunnel (systemd service) which handles TLS automatically — no origin certificates or reverse proxy are needed.
 > This document is kept for historical reference only.
