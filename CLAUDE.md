@@ -96,6 +96,10 @@ No `.env` file is committed. Use `.env.local` for local dev.
 
 ## Deployment
 
-Docker image → GitHub Container Registry (`ghcr.io/stevenfackley/steveackley-web`) → EC2 via `docker compose`.
+Docker image → GitHub Container Registry (`ghcr.io/stevenfackley/steveackley-web`, deployed by digest) → the shared hub Qavren-Web-Server via SSM (`compose.prod.yaml`, `deploy/host-deploy.sh`). Merging to `main` deploys production.
 
-CI pipeline (`.github/workflows/deploy.yml`): unit tests → integration tests → E2E tests (with live Postgres + built Astro) → build & push image → SSH deploy.
+CI pipeline (`.github/workflows/deploy.yml`): unit tests → integration tests → E2E tests (with live Postgres + built Astro) → build & push image → SSM deploy over GitHub OIDC (no SSH, no secrets in the command).
+
+- Production settings live in SSM Parameter Store (`/steveackleyorg/prod/dotenv`, `/steveackleyorg/prod/tunnel_token`), not in GitHub secrets. Data is in qavren-db (schema `steveackleyorg`), media in R2; no database runs with the site.
+- Terraform (`infra/`): the OIDC role, the hub tag and parameter policy, the Cloudflare tunnel and DNS. Runbook: `infra/README.md`.
+- The hub is shared with other apps: never `docker system prune -a` there, only dangling images and this app's own.

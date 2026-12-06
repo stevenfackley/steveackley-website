@@ -1,4 +1,4 @@
-name: CI / Deploy to GHCR & EC2
+name: CI / Deploy to GHCR & hub
 
 on:
   push:
@@ -17,7 +17,7 @@ env:
 permissions:
   contents: read
 
-# Serialize deploys to main so concurrent pushes can't race the EC2 box
+# Serialize deploys to main so concurrent pushes can't race on the hub
 # (interleaving the .env write / docker compose up). PR runs cancel superseded
 # in-progress runs; main runs queue so a deploy is never cancelled mid-flight.
 concurrency:
@@ -65,8 +65,8 @@ jobs:
         with:
           context: .
           # Only main publishes. A pull request still builds the image, which proves the
-          # Dockerfile works, but pushes nothing: both compose files fall back to `latest`,
-          # so that tag must never point at code that has not merged.
+          # Dockerfile works, but pushes nothing. Production deploys by digest; `latest` still
+          # names the newest merged build and must never point at code that has not merged.
           push: ${{ github.ref == 'refs/heads/main' }}
           cache-from: type=registry,ref=ghcr.io/stevenfackley/steveackley-web:buildcache
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/stevenfackley/steveackley-web:buildcache,mode=max' || '' }}
@@ -74,118 +74,125 @@ jobs:
             ghcr.io/stevenfackley/steveackley-web:latest
             ghcr.io/stevenfackley/steveackley-web:sha-${{ github.sha }}
 
+  # Production runs on the shared hub (Qavren-Web-Server), not on its own EC2 box. This job
+  # sends one SSM command to the instance tagged app-steveackleyorg=true. That command carries
+  # only compose.prod.yaml, deploy/host-deploy.sh, the region and the image digest; the host
+  # reads the site's settings and the tunnel token from SSM Parameter Store with its own
+  # instance role, so no secret passes through the command or this log. The host script rolls
+  # back to the previous image if the new one does not turn healthy. Setup: infra/README.md.
   deploy:
-    name: "🚀 Deploy to EC2"
+    name: "🚀 Deploy to hub (SSM)"
     needs: build-and-push
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      id-token: write
     # Dependabot guard: auto-merged Dependabot pushes to main do not deploy prod.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.event_name != 'push' || (github.event.head_commit.author.username != 'dependabot[bot]' && github.actor != 'dependabot[bot]'))
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+      # The hub answers here from the first deploy on. The apex and www move to the hub's
+      # tunnel only in phase 2 (infra/README.md); until then they still reach the old box,
+      # so a smoke against them would not prove this deploy. Switch to the apex when next.*
+      # is retired.
+      SMOKE_URL: https://next.steveackley.org
     steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+      # Until infra/ is applied and its outputs are set, there is no role to assume. Stop here,
+      # before anything is sent anywhere: the old box keeps serving, untouched.
+      - name: Preflight, deploy settings are present
+        env:
+          ROLE: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+        run: |
+          missing=""
+          [ -n "$AWS_REGION" ] || missing="$missing variable:AWS_REGION"
+          [ -n "$ROLE" ]       || missing="$missing secret:AWS_OIDC_ROLE_ARN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing setting(s):$missing. Apply infra/ and set them from its outputs (infra/README.md). Nothing was deployed."
+            exit 1
+          fi
+          if ! [[ "$IMAGE_REF" =~ ^ghcr\.io/stevenfackley/steveackley-web@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::unexpected image ref '$IMAGE_REF'"
+            exit 1
+          fi
+          if ! [[ "$AWS_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$ ]]; then
+            echo "::error::unexpected AWS_REGION '$AWS_REGION'"
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            set -e
-            cd ${{ secrets.EC2_APP_DIR }}
+          ref: ${{ github.sha }}
 
-            # Stash any local changes to avoid merge conflicts
-            git stash --include-untracked || true
-            git pull origin main
-            chmod +x docker/entrypoint.sh
-            chmod +x docker/seed-admin.cjs
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
-            # Construct .env from secrets (chmod 600 before writing to protect contents)
-            AUTH_SECRET="${{ secrets.AUTH_SECRET }}"
-            if [ -z "$AUTH_SECRET" ]; then
-              echo "ERROR: AUTH_SECRET is not set in GitHub Secrets — deployment aborted to prevent auth failure"
-              exit 1
-            fi
+      - name: Deploy over SSM
+        run: |
+          set -euo pipefail
+          INSTANCE_ID=$(aws ssm describe-instance-information \
+            --filters "Key=tag:app-steveackleyorg,Values=true" \
+            --query "InstanceInformationList[?PingStatus=='Online'].InstanceId | [0]" --output text)
+          if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
+            echo "::error::no online instance tagged app-steveackleyorg=true (infra/ adds the tag to the hub). Nothing was deployed."
+            exit 1
+          fi
+          echo "instance: $INSTANCE_ID"
+          COMPOSE_B64=$(base64 -w0 compose.prod.yaml)
+          SCRIPT_B64=$(base64 -w0 deploy/host-deploy.sh)
+          python3 - "$COMPOSE_B64" "$SCRIPT_B64" "$AWS_REGION" "$IMAGE_REF" > "$RUNNER_TEMP/cmd.json" <<'PY'
+          import json, sys
+          compose_b64, script_b64, region, image_ref = sys.argv[1:5]
+          d = "/opt/steveackleyorg/.incoming"
+          cmds = [
+            "set -eu",
+            "umask 077",
+            f"mkdir -p {d}",
+            f"echo {compose_b64} | base64 -d > {d}/compose.prod.yaml",
+            f"echo {script_b64} | base64 -d > {d}/host-deploy.sh",
+            f"bash {d}/host-deploy.sh {region} {image_ref}",
+          ]
+          json.dump({"commands": cmds}, sys.stdout)
+          PY
+          CMD_ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "steveackleyorg deploy ${GITHUB_SHA::12}" \
+            --parameters "file://$RUNNER_TEMP/cmd.json" --timeout-seconds 900 \
+            --query Command.CommandId --output text)
+          echo "command: $CMD_ID"
+          DEADLINE=$(( $(date +%s) + 900 ))
+          S=Pending
+          while :; do
+            S=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$S" in Success|Failed|Cancelled|TimedOut) break;; esac
+            if [ "$(date +%s)" -gt "$DEADLINE" ]; then S=TimedOut; break; fi
+            sleep 10
+          done
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text || true
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text || true
+          echo "status: $S"
+          [ "$S" = Success ]
 
-            # URL-encode the plus sign in DATABASE_URL if present (it breaks Node URL parser)
-            ENCODED_DB_URL=$(echo "${{ secrets.DATABASE_URL }}" | sed 's/\+/%2B/g')
-
-            : > .env && chmod 600 .env
-            printf 'DATABASE_URL=%s\nAUTH_SECRET=%s\nBETTER_AUTH_SECRET=%s\n' \
-              "$ENCODED_DB_URL" \
-              "$AUTH_SECRET" \
-              "$AUTH_SECRET" >> .env
-
-            printf 'BETTER_AUTH_URL=%s\nADMIN_EMAIL=%s\nADMIN_PASSWORD=%s\nADMIN_PASSWORD_HASH=%s\nGH_API_TOKEN=%s\n' \
-              "https://steveackley.org" \
-              "stevenfackley@gmail.com" \
-              "${{ secrets.ADMIN_PASSWORD }}" \
-              "${{ secrets.ADMIN_PASSWORD_HASH }}" \
-              "${{ secrets.GH_API_TOKEN }}" >> .env
-            printf 'R2_ACCOUNT_ID=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nR2_BUCKET=%s\nR2_PUBLIC_URL=%s\n' \
-              "${{ secrets.R2_ACCOUNT_ID }}" \
-              "${{ secrets.R2_ACCESS_KEY_ID }}" \
-              "${{ secrets.R2_SECRET_ACCESS_KEY }}" \
-              "${{ secrets.R2_BUCKET }}" \
-              "${{ secrets.R2_PUBLIC_URL }}" >> .env
-            printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}" >> .env
-            # Scheduled publishing. Empty until the CRON_SECRET secret exists; the route
-            # answers 401 to everyone while it is empty.
-            printf 'CRON_SECRET=%s\n' "${{ secrets.CRON_SECRET }}" >> .env
-            # Schema is managed by qavren-db provisioning; never push on boot in prod
-            printf 'DB_PUSH_ON_BOOT=0\n' >> .env
-
-
-            # Reclaim disk BEFORE pulling. Accumulated image tags + layers from
-            # many deploys filled the box ("no space left on device" on pull).
-            # -af removes all images not used by a running container, plus build
-            # cache. NO --volumes, so the Postgres data volume is never touched.
-            docker system prune -af || true
-
-            # Remember the image that is serving right now so a failed deploy can
-            # roll back to it. (Images pulled by digest are untagged, so the old
-            # one must not be pruned until the new one is proven healthy.)
-            PREV_IMAGE=$(docker inspect --format='{{.Config.Image}}' steveackley-web 2>/dev/null || true)
-            echo "Previous image: ${PREV_IMAGE:-none}"
-
-            IMAGE_REF="${{ needs.build-and-push.outputs.image_ref }}" docker compose pull web
-            IMAGE_REF="${{ needs.build-and-push.outputs.image_ref }}" docker compose up -d --remove-orphans
-
-            # Wait for the web container to answer on :3000 (up to 60s)
-            wait_healthy() {
-              for i in $(seq 1 30); do
-                STATUS=$(docker inspect --format='{{.State.Status}}' steveackley-web 2>/dev/null || echo "missing")
-                HTTP=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://localhost:3000/ 2>/dev/null || echo "000")
-                echo "  attempt $i/30: container=$STATUS http=$HTTP"
-                if [ "$HTTP" = "200" ] || [ "$HTTP" = "301" ] || [ "$HTTP" = "302" ]; then
-                  return 0
-                fi
-                sleep 2
-              done
-              return 1
-            }
-
-            echo "Waiting for steveackley-web to become healthy..."
-            if wait_healthy; then
-              echo "✓ Deployment healthy"
-              # Cleanup is best-effort; concurrent prunes (from prior overlapping deploy)
-              # return "a prune operation is already running" with exit 1 — don't fail the deploy.
-              docker image prune -f || true
+      # /api/health proves the tunnel reaches the container; /blog proves the container
+      # reaches qavren-db.
+      - name: Smoke the hub
+        run: |
+          for _ in $(seq 1 20); do
+            if curl -fsS -o /dev/null "$SMOKE_URL/api/health" && curl -fsS -o /dev/null "$SMOKE_URL/blog"; then
+              echo "live: $SMOKE_URL"
               exit 0
             fi
-
-            echo "✗ Deployment did not become healthy in time"
-            docker logs steveackley-web --tail 50
-            if [ -n "$PREV_IMAGE" ]; then
-              echo "Rolling back to $PREV_IMAGE"
-              IMAGE_REF="$PREV_IMAGE" docker compose up -d --remove-orphans
-              if wait_healthy; then
-                echo "✓ Rolled back; previous image is serving again"
-              else
-                echo "✗ Rollback did not become healthy either"
-                docker logs steveackley-web --tail 50
-              fi
-            fi
-            exit 1
+            sleep 6
+          done
+          echo "::error::$SMOKE_URL did not answer 200 on /api/health and /blog"
+          exit 1

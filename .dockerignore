@@ -6,3 +6,8 @@ node_modules
 .env.local
 .env.*.local
 npm-debug.log*
+# Deploy and infrastructure files never reach the image. infra/ can hold local Terraform
+# state and tfvars, which carry secrets.
+infra/
+deploy/
+compose.prod.yaml

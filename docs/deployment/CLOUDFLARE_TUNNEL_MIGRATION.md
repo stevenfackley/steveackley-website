@@ -1,8 +1,10 @@
 # Cloudflare Tunnel Migration Guide
 
+> **Superseded again (2026-12):** production now runs on the shared hub Qavren-Web-Server, deployed over SSM, with its own tunnel `steveackleyorg-web` managed by Terraform. Current docs: [`infra/README.md`](../../infra/README.md), [SERVER_CONFIG.md](./SERVER_CONFIG.md), [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md).
+
 > **ARCHIVED — migration is complete, and has moved further since.**
 > Caddy + origin certs (described below as the "current" architecture at the time) are long gone. The tunnel did **not** end up running as a systemd service — production now runs `cloudflared` as a **Docker sidecar** (the `tunnel` service in `docker-compose.yml`), matching what this doc calls the "Recommended Architecture" below, but containerized rather than systemd-managed. The app stack is also Astro, not Next.js. This document is kept for historical reference only.
-> See [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md) for the current architecture and [SERVER_CONFIG.md](./SERVER_CONFIG.md#cloudflare-tunnel-docker-sidecar) for the current operational runbook. [CLOUDFLARE_TUNNEL_SETUP.md](./CLOUDFLARE_TUNNEL_SETUP.md) is itself archived (also describes the superseded systemd setup).
+> See [../DEPLOYMENT_ARCHITECTURE.md](../DEPLOYMENT_ARCHITECTURE.md) for the current architecture and [SERVER_CONFIG.md](./SERVER_CONFIG.md) for the current operational runbook. [CLOUDFLARE_TUNNEL_SETUP.md](./CLOUDFLARE_TUNNEL_SETUP.md) is itself archived (also describes the superseded systemd setup).
 
 ## 📊 Architecture Comparison
 

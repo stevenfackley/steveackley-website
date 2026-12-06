@@ -1,0 +1,52 @@
+# Production stack on the shared hub (Qavren-Web-Server). The deploy job
+# (.github/workflows/deploy.yml) sends this file over SSM; deploy/host-deploy.sh writes it to
+# /opt/steveackleyorg next to two files it builds on the host:
+#
+#   .env      Compose interpolation only: IMAGE_REF (the GHCR digest) and TUNNEL_TOKEN.
+#   app.env   The site's run-time settings, from SSM Parameter Store /steveackleyorg/prod/dotenv.
+#
+# The split keeps the tunnel token out of the web container and the app's secrets out of
+# cloudflared. No port is published on the host: the tunnel reaches `web:3000` over this
+# stack's own network, and the deploy reads health from Docker. There is no database here;
+# the site's data lives in qavren-db (schema steveackleyorg) and its media in Cloudflare R2.
+name: steveackleyorg
+services:
+  web:
+    image: ${IMAGE_REF:?IMAGE_REF is required}
+    container_name: steveackley-web
+    restart: unless-stopped
+    # Node runs as PID 1 through the entrypoint's exec and ignores SIGTERM there, so every stop
+    # waited 10 s for SIGKILL. An init process forwards the signal and the stop is immediate.
+    init: true
+    env_file: [app.env]
+    environment:
+      NODE_ENV: production
+      AUTH_TRUST_HOST: "true"
+      PUBLIC_LINKEDIN_URL: "https://linkedin.com/in/stevenfackley"
+      PUBLIC_EMAIL: "stevenfackley@gmail.com"
+      MAX_UPLOAD_SIZE_MB: "5"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    # Same route as the Dockerfile's HEALTHCHECK, polled faster so a deploy sees "healthy"
+    # within seconds. The start period covers the entrypoint's admin seed (capped at 30 s).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 40s
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: steveackley-tunnel
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN is required}
+    depends_on:
+      web: { condition: service_healthy }
+    restart: unless-stopped
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
