@@ -6,8 +6,8 @@ name: Publish scheduled posts
 # Off until the REPOSITORY secret CRON_SECRET exists: without it every run ends at the
 # first step. It must be a repository secret, not one in the `production` environment:
 # this job has no environment, so it would not see that one and would stay off in
-# silence. The same secret must reach the server, which the deploy workflow writes into
-# .env, so add the secret and then run a deploy before expecting a publish.
+# silence. The same value must also go into the SSM parameter /steveackleyorg/prod/dotenv
+# (the host builds app.env from it at deploy), then run a deploy before expecting a publish.
 #
 # Before adding the secret, look at every post that is waiting on a schedule time. The
 # first run publishes all of them whose time has passed, however old:

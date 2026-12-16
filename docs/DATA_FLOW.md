@@ -23,7 +23,7 @@ One app, two audiences. Public requests are read-only; admin requests write to P
    - GitHub repos via `getCachedRepos()` — 30s in-process cache + in-flight de-dupe.
    - Home content — Astro `pages` collection.
    - Featured projects — Astro `projects` collection.
-3. Astro renders the `TabsDashboard` React island with `client:load` — full SSR markup ships immediately; hydration replaces it.
+3. Astro renders the `HomeDashboard` React island (via `BentoDashboard.astro`) with `client:visible` — full SSR markup ships immediately; hydration replaces it.
 4. On mount, the React island polls `/api/github/repos` every 30s and ticks relative timestamps every 5s — both stay client-only via `useEffect`.
 
 ## Public Render Flow (blog)

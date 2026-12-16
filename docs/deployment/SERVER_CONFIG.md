@@ -104,7 +104,7 @@ dashboard, steveackley.org, Caching, Configuration, Purge Everything.
 
 Auth is Better Auth; the credential hash is **scrypt** (`<saltHex>:<keyHex>`), **not bcrypt**. The
 seed accepts `ADMIN_PASSWORD` (plaintext, preferred, hashed at seed time) or `ADMIN_PASSWORD_HASH`
-(must already be a valid scrypt hash; generate with `npm run setup:admin` from `apps/site`).
+(must already be a valid scrypt `salt:key` hash; `npm run setup:admin` prints none, it writes the admin straight into the DB at `DATABASE_URL`, so for prod prefer `ADMIN_PASSWORD` in the dotenv parameter).
 Login only works on the host named in `BETTER_AUTH_URL` (the apex), not on `next.steveackley.org`.
 
 ```bash

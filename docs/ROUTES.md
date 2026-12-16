@@ -13,7 +13,12 @@ All routes live in `apps/site/src/pages/`. There is no separate portal app (see 
 | `/resume/print` | `resume/print.astro` | Print-optimized resume layout (no nav/chrome) |
 | `/login` | `login.astro` | Auth entry; not linked from public nav. Redirects to `/admin/dashboard` or `/client/dashboard` if already signed in |
 | `/android/privacy` | `android/privacy.astro` | Privacy policy for the GhostCrab Android app (unrelated to the site portal) |
+| `/about` | `about.astro` | About page |
+| `/contact` | `contact.astro` | Contact page |
+| `/privacy` | `privacy.astro` | Site privacy policy |
+| `/og/[slug].png` | `og/[slug].png.ts` | Generated per-post OG image |
 | `/404` | `404.astro` | Not-found page |
+| `/500` | `500.astro` | Server-error page |
 
 ## Admin Portal (role=`ADMIN`)
 

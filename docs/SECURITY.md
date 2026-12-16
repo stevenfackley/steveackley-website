@@ -18,7 +18,7 @@ Single deployable. Authentication is enforced at the route level inside `apps/si
 ## Model
 
 - Public pages are read-oriented; SSR queries against the DB are filtered to public/published rows only.
-- `/admin/*` requires `role = 'admin'`; `/client/*` requires `role = 'client'`. Enforcement lives in page-level checks and Astro server actions (Zod-validated).
+- `/admin/*` requires `role = 'admin'`; `/client/*` requires `role = 'client'` or `'admin'` (admins allowed for support). Enforcement lives in page-level checks and Astro server actions (Zod-validated).
 - Auth secrets, GH API token, and R2 credentials live in the SSM Parameter Store SecureString `/steveackleyorg/prod/dotenv`. The hub's instance role reads it at deploy time and writes `/opt/steveackleyorg/app.env` (root only, mode 600). They never pass through GitHub Actions or the SSM command. Never committed.
 - The deploy role (`steveackleyorg-github-actions`) can be assumed by any job of this repository that runs in the `production` environment, and may send commands only to the instance tagged `app-steveackleyorg=true`. Because that is a root shell on the shared hub, the `production` environment must allow deployments from `main` only (a custom deployment branch policy, set by hand: `infra/README.md`, "One-time setup"). Without that policy a job on any branch that declares `environment: production` gets a matching token.
 - Cloudflare Tunnel is the only ingress path; the stack publishes no host port.
@@ -29,10 +29,10 @@ Single deployable. Authentication is enforced at the route level inside `apps/si
 |---|---|
 | Auth | Better Auth, DB-persisted sessions, role enum (`admin` / `client`) |
 | Admin mutations | Astro server actions with Zod validation, role check on every action |
-| Uploads | Shared R2 helper validates MIME + size; signed URLs returned for read |
+| Uploads | Shared R2 helper validates MIME + size; returns the object's public URL (`R2_PUBLIC_URL`), so uploads are public |
 | DB access | Drizzle ORM, parameterized queries, narrow `select` lists on public reads |
-| CSP | `Content-Security-Policy` set in `astro.config.mjs` (covers script-src, style-src, img-src, connect-src, font-src) |
-| Secrets | GitHub Actions secrets → `.env` (chmod 600) at deploy; never in repo |
+| CSP | Production `Content-Security-Policy` (with `frame-ancestors 'none'`) plus HSTS set in `apps/site/src/middleware.ts`; `astro.config.mjs` holds only the dev-server policy (covers script-src, style-src, img-src, connect-src, font-src) |
+| Secrets | SSM Parameter Store `/steveackleyorg/prod/dotenv` → `app.env` (root, 600) on the hub at deploy; never in repo or the SSM command |
 
 ## Automated Security Tooling
 

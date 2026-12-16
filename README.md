@@ -41,6 +41,8 @@ flowchart LR
 ```bash
 npm install
 docker compose -f docker-compose.dev.yml up -d db
+# copy .env.example to apps/site/.env.local, then push the schema
+npm run db:push -w apps/site
 ```
 
 ### Run app
@@ -82,7 +84,7 @@ portal test surface into the loop.
 
 ## Environment Model
 
-Environment values live at the repo root (see the committed [.env.example](./.env.example)); `apps/site` is the only app that reads them.
+The template is at the repo root ([.env.example](./.env.example)); copy it to `apps/site/.env.local` (the file drizzle-kit and the app both read); `apps/site` is the only app that reads them.
 
 | Variable | Used By | Purpose |
 |---|---|---|
