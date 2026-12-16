@@ -72,6 +72,13 @@ cd apps/site
 npm run db:push
 ```
 
+### 5b. Create the admin login
+
+```bash
+cd apps/site
+npm run setup:admin
+```
+
 ### 6. Start the dev server (from repo root)
 
 ```bash
@@ -234,7 +241,7 @@ CI (`.github/workflows/deploy.yml`) runs unit → integration → E2E (against a
 - Blog listing loads and paginates; individual post renders with correct typography
 - Admin login accepts correct credentials, rejects incorrect ones
 - Post create/edit/delete/publish works; image upload inserts into the TipTap editor
-- `docker compose up` starts successfully; app reachable at `http://localhost:3000`; Postgres data persists across restart
+- `docker compose -f docker-compose.dev.yml up -d db` + `npm run dev:site` start; app reachable at `http://localhost:3000`; Postgres data persists across restart
 
 ---
 
@@ -255,7 +262,8 @@ A template is committed at the repo root as `.env.example`. Copy it to `apps/sit
 | `R2_BUCKET` | Cloudflare R2 bucket name |
 | `R2_PUBLIC_URL` | Cloudflare R2 public URL |
 | `ADMIN_EMAIL` | Seed admin login email |
-| `ADMIN_PASSWORD_HASH` | Seed admin password hash |
+| `ADMIN_PASSWORD` | Seed admin password (preferred; hashed at seed time) |
+| `ADMIN_PASSWORD_HASH` | Seed admin password hash; must be scrypt `salt:key` (a bcrypt hash is ignored: the container seed logs a warning and creates no login, and `npm run setup:admin` warns and asks for a password) |
 
 **Never commit `.env.local`.**
 

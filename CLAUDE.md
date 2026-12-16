@@ -88,7 +88,8 @@ R2_SECRET_ACCESS_KEY
 R2_BUCKET
 R2_PUBLIC_URL
 ADMIN_EMAIL
-ADMIN_PASSWORD_HASH
+ADMIN_PASSWORD          # preferred (plaintext, hashed at seed time)
+ADMIN_PASSWORD_HASH     # alternative; must be scrypt salt:key
 CRON_SECRET          # optional; scheduled publishing is off without it
 ```
 

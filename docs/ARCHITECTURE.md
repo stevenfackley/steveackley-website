@@ -34,12 +34,11 @@ Single deployable app. The repo is a `npm` workspaces monorepo with one runtime 
 
 ## Dashboard (home page) Architecture
 
-The home page is server-rendered (`client:load`, not `client:only`), so the React `TabsDashboard` island produces real HTML on first response — H1, hero text, project list — and hydrates after JS loads.
+The home page is server-rendered (`client:visible`, not `client:only`), so the React `HomeDashboard` island (via `BentoDashboard.astro`) produces real HTML on first response — H1, hero text, project list — and hydrates when visible.
 
 - **SSR data fan-out:** `pages/index.astro` fans blog posts, GitHub repos, home content, and featured projects through a single `Promise.all` (was a serial `await` chain).
 - **Live repo refresh:** The React island polls `/api/github/repos` every 30s. The endpoint shares a module-level cache in `lib/github.ts` with the SSR call — one GH round-trip per cache window regardless of visitors.
 - **Sort:** Repos are sorted strictly by `pushed_at desc` (last commit). No manual pinning.
-- **A11y:** Tab bar implements the W3C ARIA tabs pattern — `role="tablist"` + `role="tab"` + `aria-selected` + roving `tabindex` + ArrowLeft/ArrowRight/Home/End handlers.
 
 ## Boundary Rules
 

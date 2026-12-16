@@ -34,7 +34,7 @@ One application stack. The shared package supplies schema, auth config, and type
 | Public site framework | Astro | 7.x |
 | React islands | React + React DOM | 19.3.x |
 | Auth | Better Auth (DB-persisted sessions) | latest |
-| Database | PostgreSQL | 16-alpine |
+| Database | PostgreSQL | 16-alpine locally and in CI; production: qavren-db (schema `steveackleyorg`) |
 | ORM | Drizzle ORM + drizzle-kit | latest |
 | Rich text editor | TipTap | 3.x |
 | CSS | TailwindCSS | 4.x (CSS-first config) |

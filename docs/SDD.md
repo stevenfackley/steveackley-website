@@ -24,9 +24,8 @@ One runtime application, one shared library. All public, admin, client, and API 
 - Single `apps/site` deployable; one Docker image (`ghcr.io/stevenfackley/steveackley-web`).
 - Auth via Better Auth (DB-persisted sessions), handler at `pages/api/auth/[...all].ts`.
 - Blog is exclusively DB-backed (`Post` table, TipTap HTML); MDX files in `src/content/blog/` are not registered as a collection and were removed.
-- Home dashboard SSRs the `TabsDashboard` React island via `client:load`; the same island polls `/api/github/repos` every 30s for live updates.
+- Home dashboard SSRs the `HomeDashboard` React island via `client:visible`; the same island polls `/api/github/repos` every 30s for live updates.
 - GitHub repo enrichment uses a shared 30s module-level cache in `lib/github.ts` consumed by both SSR and the API endpoint.
-- ARIA tabs pattern implemented in `TabsDashboard` (role, roving tabindex, keyboard nav).
 
 ## Out-of-Scope (Was Planned, Not Built)
 
@@ -37,4 +36,4 @@ ADR-001 accepted a decision to split the authenticated surfaces into a separate 
 - Conventional Commits (`feat:`, `fix:`, `chore:`, etc.).
 - Feature-branch PRs only; never push directly to `main`.
 - Workspace-aware npm scripts (`npm run dev:site`, `npm run build:site`).
-- Astro check + vitest unit + integration + Playwright E2E gates every PR (via the `stevenfackley/gh-actions/.github/workflows/ci-astro.yml@v1` reusable workflow).
+- Vitest unit + integration + Playwright E2E + build with the built-routes check gate every PR (via the `stevenfackley/gh-actions/.github/workflows/ci-astro.yml@v1` reusable workflow); `astro check` and lint run only locally.
