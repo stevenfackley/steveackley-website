@@ -263,7 +263,7 @@ A template is committed at the repo root as `.env.example`. Copy it to `apps/sit
 | `R2_PUBLIC_URL` | Cloudflare R2 public URL |
 | `ADMIN_EMAIL` | Seed admin login email |
 | `ADMIN_PASSWORD` | Seed admin password (preferred; hashed at seed time) |
-| `ADMIN_PASSWORD_HASH` | Seed admin password hash; must be scrypt `salt:key` (a bcrypt hash is ignored, login silently fails) |
+| `ADMIN_PASSWORD_HASH` | Seed admin password hash; must be scrypt `salt:key` (a bcrypt hash is ignored: the container seed logs a warning and creates no login, and `npm run setup:admin` warns and asks for a password) |
 
 **Never commit `.env.local`.**
 

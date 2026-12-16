@@ -27,7 +27,7 @@ All tables use PascalCase names (legacy from a prior Prisma generation; mapped v
 ## Migrations
 
 - Drizzle Kit is used for schema diffing and migration generation.
-- `docker/entrypoint.sh` runs `drizzle-kit push` at container startup only when `DB_PUSH_ON_BOOT` is `1` (the default). Local dev does not use it (`docker-compose.dev.yml` runs Postgres only): push the schema with `npm run db:push` in `apps/site`. The entrypoint push applies only when the image runs in a container with `DB_PUSH_ON_BOOT=1` (CI or by hand).
+- `docker/entrypoint.sh` runs `drizzle-kit push` at container startup only when `DB_PUSH_ON_BOOT` is `1` (the default). Local dev does not use it (`docker-compose.dev.yml` runs Postgres only): push the schema with `npm run db:push` in `apps/site`. The entrypoint push applies only when someone runs the image by hand with `DB_PUSH_ON_BOOT` unset or `1`; CI pushes the schema itself (`npx drizzle-kit push --force` in the reusable ci-astro workflow) and production forces `0`.
 - Production sets `DB_PUSH_ON_BOOT=0` (since #213; forced by `deploy/host-deploy.sh` since the move to the shared hub): the schema is provisioned externally by qavren-db, so the container never pushes schema on boot.
 - The legacy `drizzle.__drizzle_migrations` ledger may be empty in older databases where tables were originally created by Prisma; new schema changes flow through Drizzle going forward.
 

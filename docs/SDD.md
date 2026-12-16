@@ -36,4 +36,4 @@ ADR-001 accepted a decision to split the authenticated surfaces into a separate 
 - Conventional Commits (`feat:`, `fix:`, `chore:`, etc.).
 - Feature-branch PRs only; never push directly to `main`.
 - Workspace-aware npm scripts (`npm run dev:site`, `npm run build:site`).
-- Vitest unit + integration + Playwright E2E + build with the built-routes check gate every PR; `astro check` and lint are local only (via the `stevenfackley/gh-actions/.github/workflows/ci-astro.yml@v1` reusable workflow).
+- Vitest unit + integration + Playwright E2E + build with the built-routes check gate every PR (via the `stevenfackley/gh-actions/.github/workflows/ci-astro.yml@v1` reusable workflow); `astro check` and lint run only locally.
