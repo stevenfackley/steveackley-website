@@ -10,7 +10,11 @@ name: dependabot-auto-merge
 #   * Default GITHUB_TOKEN has contents:write + pull-requests:write (granted
 #     by the permissions: block below).
 
-on: pull_request_target
+# Not pull_request_target: GitHub's default event policy blocks it on public
+# repositories, so every run ended in a startup failure (first seen 2026-12-06).
+# Dependabot's own pull requests get the write token from the permissions:
+# block below; a pull request from a fork stays read-only.
+on: pull_request
 
 permissions:
   contents: write
